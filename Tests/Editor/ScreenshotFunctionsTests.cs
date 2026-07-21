@@ -105,9 +105,43 @@ namespace Funplay.Editor.Tests
         }
 
         [Test]
-        public void ShouldFlipPlayModeViewRenderTexture_DefaultsToTrue()
+        public void ShouldFlipPlayModeViewRenderTexture_MatchesGraphicsUvOrigin()
         {
-            Assert.IsTrue(ScreenshotFunctions.ShouldFlipPlayModeViewRenderTexture());
+            Assert.AreEqual(
+                SystemInfo.graphicsUVStartsAtTop,
+                ScreenshotFunctions.ShouldFlipPlayModeViewRenderTexture());
+        }
+
+        [Test]
+        public void ReadTextureToTexture2D_RestoresPreviouslyActiveRenderTexture()
+        {
+            var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            var previouslyActive = new RenderTexture(2, 2, 0, RenderTextureFormat.ARGB32);
+            var originalActive = RenderTexture.active;
+            Texture2D captured = null;
+
+            try
+            {
+                previouslyActive.Create();
+                RenderTexture.active = previouslyActive;
+
+                captured = ScreenshotFunctions.ReadTextureToTexture2D(
+                    source,
+                    2,
+                    2,
+                    flipVertically: false);
+
+                Assert.AreSame(previouslyActive, RenderTexture.active);
+            }
+            finally
+            {
+                RenderTexture.active = originalActive;
+                if (captured != null)
+                    UnityEngine.Object.DestroyImmediate(captured);
+                previouslyActive.Release();
+                UnityEngine.Object.DestroyImmediate(previouslyActive);
+                UnityEngine.Object.DestroyImmediate(source);
+            }
         }
 
         [Test]

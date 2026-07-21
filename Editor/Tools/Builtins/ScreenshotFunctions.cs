@@ -1227,11 +1227,11 @@ namespace Funplay.Editor.Tools.Builtins
 
             try
             {
+                previousActive = RenderTexture.active;
                 readableRenderTexture = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
                 readableRenderTexture.Create();
                 Graphics.Blit(sourceTexture, readableRenderTexture);
 
-                previousActive = RenderTexture.active;
                 RenderTexture.active = readableRenderTexture;
 
                 screenshot = ReadActiveRenderTextureToTexture2D(width, height, flipVertically);
@@ -1354,7 +1354,7 @@ namespace Funplay.Editor.Tools.Builtins
 
         internal static bool ShouldFlipPlayModeViewRenderTexture()
         {
-            return true;
+            return SystemInfo.graphicsUVStartsAtTop;
         }
 
         internal static bool ShouldFlipCameraRenderTexture()
