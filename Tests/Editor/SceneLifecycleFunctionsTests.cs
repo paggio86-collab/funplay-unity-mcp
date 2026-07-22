@@ -73,6 +73,45 @@ namespace Funplay.Editor.Tests
         }
 
         [Test]
+        public void OpenScene_WhenTargetIsAlreadyActive_IsIdempotentWithoutSavingDirtyChanges()
+        {
+            using (var scope = new SceneTestScope())
+            {
+                var active = scope.CreateSavedScene("Active.unity", NewSceneMode.Single);
+                scope.CreateObjectInScene(active, "UnsavedObject");
+                Assert.IsTrue(active.isDirty);
+
+                var result = SceneFunctions.OpenScene(active.path);
+
+                AssertSuccess(result);
+                var data = GetProperty<object>(result, "data");
+                Assert.IsTrue(GetProperty<bool>(data, "alreadyLoaded"));
+                Assert.IsTrue(active.isLoaded);
+                Assert.IsTrue(active.isDirty, "An idempotent open must not silently save the scene.");
+                Assert.IsNotNull(GameObject.Find("UnsavedObject"));
+            }
+        }
+
+        [Test]
+        public void OpenScene_WhenCurrentSceneIsDirty_FailsClosedWithoutOpeningSaveUi()
+        {
+            using (var scope = new SceneTestScope())
+            {
+                var active = scope.CreateSavedScene("Active.unity", NewSceneMode.Single);
+                var targetPath = scope.CreateClosedSceneAsset("Target.unity");
+                scope.CreateObjectInScene(active, "UnsavedObject");
+                Assert.IsTrue(active.isDirty);
+
+                var result = SceneFunctions.OpenScene(targetPath);
+
+                AssertError(result, "SCENE_HAS_UNSAVED_CHANGES");
+                Assert.IsTrue(active.isLoaded);
+                Assert.IsTrue(active.isDirty);
+                Assert.IsFalse(IsSceneLoaded(targetPath));
+            }
+        }
+
+        [Test]
         public void UnloadScene_ResolvesTargetBeforeApplyingLastSceneGuard()
         {
             using (var scope = new SceneTestScope())

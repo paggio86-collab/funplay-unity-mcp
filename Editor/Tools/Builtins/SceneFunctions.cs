@@ -29,17 +29,69 @@ namespace Funplay.Editor.Tools.Builtins
             return saved ? $"Saved scene '{scene.name}'" : ToolResultFormatter.Error("SCENE_SAVE_FAILED", new { scene = scene.name });
         }
 
-        [Description("Open an existing scene by path")]
+        [Description("Open an existing scene by path. This operation never opens modal save UI: " +
+                     "it is idempotent when the target is already active and fails closed when " +
+                     "another loaded scene has unsaved changes.")]
         [SceneEditingTool]
-        public static string OpenScene(
+        public static object OpenScene(
             [ToolParam("Path to the scene asset (e.g. 'Assets/Scenes/Main.unity')")] string path)
         {
-            if (!System.IO.File.Exists(path))
-                return ToolResultFormatter.Error("SCENE_FILE_NOT_FOUND", new { path });
+            var blocker = GetSceneMutationBlocker();
+            if (blocker != null)
+                return blocker;
 
-            EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
-            EditorSceneManager.OpenScene(path);
-            return $"Opened scene: {path}";
+            if (!TryResolveSceneAssetPath(path, out var assetPath, out var pathError))
+                return pathError;
+
+            var activeScene = EditorSceneManager.GetActiveScene();
+            if (activeScene.IsValid() && activeScene.isLoaded &&
+                string.Equals(activeScene.path, assetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return Response.Success($"Scene '{activeScene.name}' is already active", new
+                {
+                    name = activeScene.name,
+                    path = activeScene.path,
+                    handle = GetSerializableSceneHandle(activeScene),
+                    isDirty = activeScene.isDirty,
+                    alreadyLoaded = true
+                });
+            }
+
+            var dirtyScenes = CollectDirtyScenes();
+            if (dirtyScenes.Count > 0)
+            {
+                return Response.Error("SCENE_HAS_UNSAVED_CHANGES", new
+                {
+                    requestedPath = assetPath,
+                    scenes = BuildSceneSummaries(dirtyScenes),
+                    hint = "Save the intended scenes explicitly or discard their changes before opening another scene."
+                });
+            }
+
+            try
+            {
+                var opened = EditorSceneManager.OpenScene(assetPath, OpenSceneMode.Single);
+                if (!opened.IsValid() || !opened.isLoaded)
+                    return Response.Error("SCENE_LOAD_FAILED", new { path = assetPath });
+
+                return Response.Success($"Opened scene '{opened.name}'", new
+                {
+                    name = opened.name,
+                    path = opened.path,
+                    handle = GetSerializableSceneHandle(opened),
+                    isDirty = opened.isDirty,
+                    alreadyLoaded = false
+                });
+            }
+            catch (Exception ex)
+            {
+                return Response.Error("SCENE_LOAD_FAILED", new
+                {
+                    path = assetPath,
+                    message = ex.Message,
+                    exception_type = ex.GetType().FullName
+                });
+            }
         }
 
         [Description("Create a new empty scene")]
